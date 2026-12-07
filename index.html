@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OWO Focus</title>
+<meta name="description" content="A small focus timer. One task, one timer, nothing else.">
+<meta name="theme-color" content="#F3F6FB">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48' fill='%23fff'/%3E%3Ccircle cx='33' cy='48' r='12' fill='none' stroke='%23151D2E' stroke-width='9'/%3E%3Ccircle cx='67' cy='48' r='12' fill='none' stroke='%23151D2E' stroke-width='9'/%3E%3Crect x='44' y='44' width='12' height='8' fill='%23151D2E'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./soft-geo-dropin.css">
+<style>
+  :root {
+    --sg-font-sans: "Noto Sans TC", "Inter", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(1100px 520px at 82% -10%, rgba(59, 91, 255, 0.10), transparent 60%),
+      radial-gradient(900px 480px at 4% 108%, rgba(45, 212, 191, 0.12), transparent 60%),
+      var(--sg-bg-canvas);
+  }
+  a { color: inherit; }
+
+  .page { max-width: 1060px; margin: 0 auto; padding: 36px 20px 56px; }
+
+  /* ---------- header ---------- */
+  .top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; margin-bottom: 22px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .mark { width: 46px; height: 46px; flex: none; }
+  .brand-name { font-size: 20px; font-weight: 800; letter-spacing: .04em; }
+  .brand-sub { font-size: 11px; font-weight: 600; color: var(--sg-text-secondary); letter-spacing: .12em; text-transform: uppercase; }
+  .top-links { display: flex; gap: 8px; align-items: center; }
+  .top-links a { text-decoration: none; }
+
+  /* ---------- layout ---------- */
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: stretch;
+  }
+  .stack { display: grid; gap: 16px; align-content: start; }
+  .span2 { grid-column: 1 / -1; }
+
+  /* ---------- timer ---------- */
+  .timer {
+    position: relative;
+    display: flex; flex-direction: column;
+    padding: 22px 24px 24px;
+    overflow: hidden;
+    min-height: 470px;
+  }
+  .timer::after {
+    content: ""; position: absolute; inset: auto -80px -140px auto;
+    width: 340px; height: 340px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(59, 91, 255, .45), transparent 68%);
+    pointer-events: none;
+  }
+  .timer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; position: relative; z-index: 1;
+  }
+  .timer-head .sg-badge { backdrop-filter: blur(4px); }
+  .session-tag { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: rgba(255,255,255,.45); }
+
+  .dial { flex: 1; display: grid; place-items: center; position: relative; z-index: 1; padding: 8px 0 4px; }
+  .dial-wrap { position: relative; width: min(372px, 78vw); aspect-ratio: 1; }
+  .ring { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  .ring-track { fill: none; stroke: rgba(255,255,255,.10); stroke-width: 10; }
+  .ring-bar {
+    fill: none; stroke: url(#ringGrad); stroke-width: 10; stroke-linecap: round;
+    stroke-dasharray: 753.98; stroke-dashoffset: 753.98;
+    transition: stroke-dashoffset .35s linear;
+    filter: drop-shadow(0 0 10px rgba(59,91,255,.45));
+  }
+  .ring-bar.done { stroke: var(--sg-accent-mint); filter: drop-shadow(0 0 14px rgba(45,212,191,.55)); }
+  .dial-center {
+    position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
+  }
+  .clock {
+    font-size: clamp(46px, 9vw, 68px); font-weight: 800; letter-spacing: .01em;
+    line-height: 1; font-variant-numeric: tabular-nums;
+  }
+  .clock-sub { margin-top: 10px; font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: rgba(255,255,255,.45); }
+
+  .controls { display: flex; gap: 10px; justify-content: center; position: relative; z-index: 1; padding-top: 6px; }
+  .controls .sg-pill { min-width: 116px; }
+  .controls .sg-pill-ghost { background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.18); }
+
+  /* ---------- cards ---------- */
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+  .card-title { font-size: 13px; font-weight: 800; letter-spacing: .02em; }
+  .card-en { font-size: 10px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--sg-text-muted); }
+  .hint { margin: 12px 0 0; font-size: 11.5px; line-height: 1.7; color: var(--sg-text-secondary); }
+
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; }
+  .preset { min-width: 72px; }
+  .preset.is-on { background: var(--sg-accent-azure); color: #fff; border-color: transparent; box-shadow: var(--sg-shadow-focus); }
+
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat {
+    background: var(--sg-bg-surface-subtle);
+    border: 1px solid var(--sg-border-subtle);
+    border-radius: 20px; padding: 14px 16px;
+  }
+  .stat-num { font-size: 26px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .stat-label { margin-top: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--sg-text-muted); }
+
+  .links { display: grid; gap: 6px; }
+  .link-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border-radius: 14px;
+    text-decoration: none; font-size: 12.5px; font-weight: 600;
+    transition: background .18s ease;
+  }
+  .link-row:hover { background: var(--sg-bg-surface-subtle); }
+  .link-row span { color: var(--sg-text-muted); font-size: 12px; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .step { background: var(--sg-bg-surface-subtle); border: 1px solid var(--sg-border-subtle); border-radius: 18px; padding: 14px; }
+  .step-n { font-size: 10px; font-weight: 800; letter-spacing: .14em; color: var(--sg-accent-azure); }
+  .step-t { margin-top: 8px; font-size: 12.5px; font-weight: 700; }
+  .step-d { margin-top: 4px; font-size: 11px; line-height: 1.6; color: var(--sg-text-secondary); }
+
+  kbd {
+    font-family: inherit; font-size: 10.5px; font-weight: 700;
+    padding: 2px 6px; border-radius: 6px;
+    background: var(--sg-bg-surface); border: 1px solid var(--sg-border-subtle);
+    box-shadow: 0 1px 0 var(--sg-border-subtle);
+  }
+
+  footer {
+    display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--sg-border-subtle);
+    font-size: 11px; color: var(--sg-text-muted);
+  }
+  footer a { color: var(--sg-text-secondary); text-decoration: none; font-weight: 600; }
+  footer a:hover { color: var(--sg-accent-azure); }
+
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: 1fr; }
+    .timer { min-height: 430px; }
+    .steps { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body class="sg-canvas" data-sg-edition="focus" data-sg-motion="elastic">
+
+<div class="page">
+
+  <header class="top">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="47" fill="#fff" stroke="#151D2E" stroke-width="2"/>
+        <circle cx="33" cy="48" r="12.5" fill="none" stroke="#151D2E" stroke-width="7"/>
+        <circle cx="67" cy="48" r="12.5" fill="none" stroke="#151D2E" stroke-width="7"/>
+        <rect x="43" y="44.5" width="14" height="8" rx="1.5" fill="#151D2E"/>
+      </svg>
+      <div>
+        <div class="brand-name">OWO Focus</div>
+        <div class="brand-sub">one task · one timer</div>
+      </div>
+    </div>
+    <nav class="top-links">
+      <a class="sg-pill sg-pill-ghost sg-pill-sm" href="https://github.com/O-O1112" target="_blank" rel="noopener">主帳號</a>
+      <a class="sg-pill sg-pill-navy sg-pill-sm" href="https://github.com/OWO-1112" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </header>
+
+  <main class="grid">
+
+    <section class="sg-bento-navy timer" aria-label="計時器">
+      <div class="timer-head">
+        <span class="sg-badge sg-badge-mint" id="stateBadge">準備好了</span>
+        <span class="session-tag" id="sessionTag">session 1</span>
+      </div>
+
+      <div class="dial">
+        <div class="dial-wrap">
+          <svg class="ring" viewBox="0 0 280 280" aria-hidden="true">
+            <defs>
+              <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#3B5BFF"/>
+                <stop offset="1" stop-color="#2DD4BF"/>
+              </linearGradient>
+            </defs>
+            <circle class="ring-track" cx="140" cy="140" r="120"/>
+            <circle class="ring-bar" id="ringBar" cx="140" cy="140" r="120"/>
+          </svg>
+          <div class="dial-center">
+            <div class="clock" id="clock" role="timer" aria-live="off">25:00</div>
+            <div class="clock-sub" id="clockSub">focus · 專注</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="sg-pill sg-pill-primary" id="toggleBtn" type="button">開始</button>
+        <button class="sg-pill sg-pill-ghost" id="resetBtn" type="button">重設</button>
+      </div>
+    </section>
+
+    <div class="stack">
+      <section class="sg-bento">
+        <div class="card-head">
+          <span class="card-title">長度</span>
+          <span class="card-en">duration</span>
+        </div>
+        <div class="presets" id="presets">
+          <button class="sg-pill sg-pill-ghost sg-pill-sm preset is-on" data-min="25" type="button">25 分</button>
+          <button class="sg-pill sg-pill-ghost sg-pill-sm preset" data-min="50" type="button">50 分</button>
+          <button class="sg-pill sg-pill-ghost sg-pill-sm preset" data-min="90" type="button">90 分</button>
+        </div>
+        <p class="hint">25 分鐘是最常見的一段。真的能坐滿 90 分鐘的人，通常不是靠意志力。</p>
+      </section>
+
+      <section class="sg-bento">
+        <div class="card-head">
+          <span class="card-title">今天</span>
+          <span class="card-en">today</span>
+        </div>
+        <div class="stats">
+          <div class="stat">
+            <div class="stat-num" id="statSessions">0</div>
+            <div class="stat-label">完成段數</div>
+          </div>
+          <div class="stat">
+            <div class="stat-num" id="statMinutes">0</div>
+            <div class="stat-label">專注分鐘</div>
+          </div>
+        </div>
+        <p class="hint">只存在這台裝置的瀏覽器裡，不會上傳。</p>
+      </section>
+
+      <section class="sg-bento-subtle">
+        <div class="card-head">
+          <span class="card-title">其他地方</span>
+          <span class="card-en">elsewhere</span>
+        </div>
+        <div class="links">
+          <a class="link-row" href="https://github.com/O-O1112" target="_blank" rel="noopener">主帳號 · all projects <span>↗</span></a>
+          <a class="link-row" href="https://github.com/OWO-1112/Block_lang" target="_blank" rel="noopener">Block_lang <span>C#</span></a>
+          <a class="link-row" href="https://o-o1112.github.io/scratch-gui/" target="_blank" rel="noopener">Scratch GUI <span>demo</span></a>
+        </div>
+      </section>
+    </div>
+
+    <section class="sg-bento span2">
+      <div class="card-head">
+        <span class="card-title">怎麼用</span>
+        <span class="card-en">how it works</span>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <div class="step-n">01</div>
+          <div class="step-t">選一段長度</div>
+          <div class="step-d">25 / 50 / 90 分鐘。開始之後就不要再改。</div>
+        </div>
+        <div class="step">
+          <div class="step-n">02</div>
+          <div class="step-t">只做一件事</div>
+          <div class="step-d"><kbd>空白鍵</kbd> 開始或暫停，<kbd>R</kbd> 重設。沒了。</div>
+        </div>
+        <div class="step">
+          <div class="step-n">03</div>
+          <div class="step-t">時間到就停</div>
+          <div class="step-d">響一聲、記一段、離開座位。這頁不會留住你。</div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <span>OWO Focus — 小工具，不是產品。</span>
+    <span>Design system: <a href="https://github.com/O-O1112/soft-geo" target="_blank" rel="noopener">soft-geo</a> · Focus Studio</span>
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORE_KEY = 'owo-focus-v1';
+  var CIRC = 2 * Math.PI * 120;
+
+  var el = {
+    clock: document.getElementById('clock'),
+    clockSub: document.getElementById('clockSub'),
+    ring: document.getElementById('ringBar'),
+    toggle: document.getElementById('toggleBtn'),
+    reset: document.getElementById('resetBtn'),
+    badge: document.getElementById('stateBadge'),
+    tag: document.getElementById('sessionTag'),
+    presets: document.getElementById('presets'),
+    sessions: document.getElementById('statSessions'),
+    minutes: document.getElementById('statMinutes')
+  };
+
+  var state = {
+    duration: 25 * 60,
+    remaining: 25 * 60,
+    running: false,
+    endsAt: 0,
+    timer: null
+  };
+
+  el.ring.style.strokeDasharray = CIRC.toFixed(2);
+
+  /* ---------- stats ---------- */
+  function todayKey() {
+    var d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+
+  function loadStats() {
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (e) {}
+    if (!raw || raw.date !== todayKey()) return { date: todayKey(), sessions: 0, minutes: 0 };
+    return raw;
+  }
+
+  function saveStats(s) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) {}
+  }
+
+  var stats = loadStats();
+
+  function paintStats() {
+    el.sessions.textContent = stats.sessions;
+    el.minutes.textContent = stats.minutes;
+  }
+
+  /* ---------- render ---------- */
+  function fmt(sec) {
+    sec = Math.max(0, Math.round(sec));
+    var m = Math.floor(sec / 60);
+    var s = sec % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function paint() {
+    el.clock.textContent = fmt(state.remaining);
+    el.tag.textContent = 'session ' + (stats.sessions + 1);
+
+    var total = state.duration;
+    var progress = total > 0 ? 1 - state.remaining / total : 0;
+    el.ring.style.strokeDashoffset = (CIRC * progress).toFixed(2);
+
+    el.toggle.textContent = state.running ? '暫停' : (state.remaining === state.duration ? '開始' : '繼續');
+
+    if (state.running) {
+      el.badge.textContent = '專注中';
+      el.badge.className = 'sg-badge sg-badge-warn';
+      el.clockSub.textContent = 'focus · 專注';
+      document.title = fmt(state.remaining) + ' · OWO Focus';
+    } else if (state.remaining === 0 || state.remaining === state.duration) {
+      el.badge.textContent = '準備好了';
+      el.badge.className = 'sg-badge sg-badge-mint';
+      document.title = 'OWO Focus';
+    } else {
+      el.badge.textContent = '已暫停';
+      el.badge.className = 'sg-badge sg-badge-neutral';
+      document.title = fmt(state.remaining) + ' · OWO Focus';
+    }
+  }
+
+  /* ---------- tick ---------- */
+  function tick() {
+    if (!state.running) return;
+    state.remaining = (state.endsAt - Date.now()) / 1000;
+    if (state.remaining <= 0) {
+      state.remaining = 0;
+      finish();
+    }
+    paint();
+  }
+
+  function start() {
+    if (state.running) return;
+    if (state.remaining <= 0) state.remaining = state.duration;
+    state.running = true;
+    state.endsAt = Date.now() + state.remaining * 1000;
+    state.timer = setInterval(tick, 250);
+    paint();
+  }
+
+  function pause() {
+    state.running = false;
+    clearInterval(state.timer);
+    state.timer = null;
+    state.remaining = Math.max(0, (state.endsAt - Date.now()) / 1000);
+    paint();
+  }
+
+  function reset() {
+    state.running = false;
+    clearInterval(state.timer);
+    state.timer = null;
+    state.remaining = state.duration;
+    el.ring.classList.remove('done');
+    paint();
+  }
+
+  function finish() {
+    state.running = false;
+    clearInterval(state.timer);
+    state.timer = null;
+    el.ring.classList.add('done');
+    stats.sessions += 1;
+    stats.minutes += Math.round(state.duration / 60);
+    saveStats(stats);
+    paintStats();
+    chime();
+    state.remaining = state.duration;
+  }
+
+  function chime() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      var ctx = new AC();
+      [880, 1174.66].forEach(function (freq, i) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        var t = ctx.currentTime + i * 0.16;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.10, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+        osc.start(t);
+        osc.stop(t + 1);
+      });
+      setTimeout(function () { ctx.close(); }, 1800);
+    } catch (e) {}
+  }
+
+  /* ---------- events ---------- */
+  el.toggle.addEventListener('click', function () {
+    if (state.running) pause(); else start();
+  });
+
+  el.reset.addEventListener('click', reset);
+
+  el.presets.addEventListener('click', function (e) {
+    var btn = e.target.closest('.preset');
+    if (!btn) return;
+    var mins = parseInt(btn.getAttribute('data-min'), 10);
+    state.duration = mins * 60;
+    reset();
+    Array.prototype.forEach.call(el.presets.querySelectorAll('.preset'), function (b) {
+      b.classList.toggle('is-on', b === btn);
+    });
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (state.running) pause(); else start();
+    } else if (e.key === 'r' || e.key === 'R') {
+      reset();
+    }
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && state.running) tick();
+  });
+
+  paintStats();
+  paint();
+})();
+</script>
+</body>
+</html>
